@@ -60,7 +60,8 @@ Some datasets have physical replicate measurements — e.g., multiple spectra fr
 4. When mirrored to HuggingFace, `group_ids` is serialized as a `_group_id` column in the Parquet file
 
 **Current loaders that emit group_ids** (9 datasets as of v1.6.2):
-- `wheat_lines` (ZenodoLoader)
+- `head_neck_cancer` (ZenodoLoader)
+- `bacteria_identification` (MiscLoader)
 - `locust_phase_hemolymph` (ZenodoLoader)
 - `serum_prostate_cancer` (FigshareLoader)
 - `serum_alzheimer_disease` (FigshareLoader)

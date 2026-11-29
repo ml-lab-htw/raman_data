@@ -96,7 +96,9 @@ class MiscLoader(BaseLoader):
                 ],
                 "description": "60,000 SERS spectra (2,000 per isolate across three measurement time-points) from 30 clinically relevant bacterial and yeast isolates, including an MRSA/MSSA isogenic pair. Acquired on a Horiba LabRAM HR Evolution spectrometer (633 nm, 13.17 mW, 300 l/mm grating, 1.2 cm⁻¹ dispersion, Olympus MPLAN 100× NA 0.9, ~1 µm spot) at 1 s integration time (SNR ~4.1) on gold-coated silica substrates (200 nm Au, electron beam evaporation). Published 25-layer 1D ResNet CNN (Adam, batch 10) achieved 82.2 ± 0.3% isolate accuracy, 97.0 ± 0.3% antibiotic treatment accuracy, and 99.7% treatment classification with 10 spectra in clinical validation on 50 patients (Stanford/Palo Alto VA).",
             },
-            # Isolate-level structure: ~30 isolates with ~2,000 spectra each
+            # The 30 classes are the isolates, so the group is the sample within an isolate: one per
+            # reference / finetune / test file and one per clinical patient (see the loader). Only the
+            # 5 classes with clinical patients have more than 3 groups, and group sizes are very uneven.
             is_grouped=True,
             # Source preprocessing (from source paper): 5th-order polynomial baseline,
             # cropped 381.98-1792.4 cm⁻¹, min-max normalization
@@ -1432,7 +1434,12 @@ class MiscLoader(BaseLoader):
                                  X_2019clinical.npy
                                  y_2019clinical.npy
 
-        Returns spectra, raman_shifts, targets, class_names
+        Returns spectra, raman_shifts, targets, class_names, group_ids. A group is the spectra of one
+        isolate in one of the reference / finetune / test files ("test-7"), or of one clinical patient
+        ("2018clinical-3"). The paper states the test set was cultured separately; for finetune versus
+        reference this is an assumption. Clinical patients are consecutive blocks of 400 (2018) and 100
+        (2019) rows, as indexed in the authors' 3_clinical_finetuning.ipynb
+        (github.com/csho33/bacteria-ID).
         """
         cache_root = LoaderTools.get_cache_root(CACHE_DIR.Misc)
         if cache_root is None:
@@ -1532,11 +1539,27 @@ class MiscLoader(BaseLoader):
         # Concatenate datasets in order finetune, (reference if present), test, 2018, 2019
         parts_X = [X_f]
         parts_y = [y_f]
+        names = ["finetune"]
         if X_r is not None and y_r is not None:
             parts_X.append(X_r)
             parts_y.append(y_r)
+            names.append("reference")
         parts_X.extend([X_t, X_2018, X_2019])
         parts_y.extend([y_t, y_2018, y_2019])
+        names.extend(["test", "2018clinical", "2019clinical"])
+
+        spectra_per_patient = {"2018clinical": 400, "2019clinical": 100}
+        group_parts = []
+        for name, labels in zip(names, parts_y):
+            labels = labels.astype(int)
+            if name in spectra_per_patient:
+                size = spectra_per_patient[name]
+                if len(labels) % size or (labels.reshape(-1, size) != labels.reshape(-1, size)[:, :1]).any():
+                    raise ValueError(f"bacteria_identification: {name} is not blocks of {size} spectra of one class")
+                group_parts.append([f"{name}-{row // size}" for row in range(len(labels))])
+            else:
+                group_parts.append([f"{name}-{label}" for label in labels])
+        group_ids = np.concatenate(group_parts)
 
         X = np.vstack(parts_X)
         y = np.concatenate(parts_y)
@@ -1551,7 +1574,7 @@ class MiscLoader(BaseLoader):
         # Determine class names from unique labels
         unique = sorted(list(map(str, np.unique(y))))
 
-        return X.astype(float), raman_shifts, y.astype(int), unique
+        return X.astype(float), raman_shifts, y.astype(int), unique, group_ids
 
     @staticmethod
     def _load_yu2021_marine_pathogens(cache_path: str):

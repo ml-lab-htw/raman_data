@@ -9,6 +9,18 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `group_ids` for `head_neck_cancer`: the subject number in each file name (111 spectra, 58 subjects).
+- `group_ids` for `bacteria_identification`: one group per isolate in each of the reference, finetune and test
+  files (that finetune and reference are separate cultures is an assumption), and one per clinical patient.
+
+### Changed
+
+- `scripts/mirror_to_huggingface.py` uploads to the mirror branch `v2` by default (`--hf-revision`).
+- `wheat_lines` is marked `is_grouped=False`: the deposit has no leaf or scan ids. Spectra of one leaf can
+  still end up on both sides of a split.
+
 ---
 
 ## [1.9.0] — 2026-11-18

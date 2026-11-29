@@ -18,6 +18,9 @@ on the RamanDataset) get an explicit `_group_id` column so downstream
 consumers (RamanBench's grouped train/test splitting) can identify
 replicates without inferring them from target values.
 
+Uploads go to the mirror branch `v2` (--hf-revision). `main` is the data of
+benchmark v1 (tag `v1`), which installed releases read: do not upload there.
+
 Usage:
     python scripts/mirror_to_huggingface.py                      # all datasets, all phases
     python scripts/mirror_to_huggingface.py --dataset bioprocess_substrates
@@ -227,7 +230,7 @@ def download_phase(output_dir: str, cache_dir: str | None = None,
 
 
 def upload_phase(output_dir: str, hf_repo: str = "HTW-KI-Werkstatt/RamanBench",
-                 skip_existing: bool = False, dry_run: bool = False):
+                 skip_existing: bool = False, dry_run: bool = False, hf_revision: str = "v2"):
     """Phase 2: Upload Parquet files to HuggingFace as dataset configs.
 
     Args:
@@ -235,6 +238,7 @@ def upload_phase(output_dir: str, hf_repo: str = "HTW-KI-Werkstatt/RamanBench",
         hf_repo: target HuggingFace repo ID (e.g. "user/repo")
         skip_existing: skip datasets that already exist in the repo (unused)
         dry_run: if True, only show what would be done without uploading
+        hf_revision: mirror branch to upload to
     """
     if not dry_run:
         from huggingface_hub import HfApi, CommitOperationAdd
@@ -247,7 +251,7 @@ def upload_phase(output_dir: str, hf_repo: str = "HTW-KI-Werkstatt/RamanBench",
     # Get all dataset subdirs
     dataset_dirs = sorted([d for d in output_dir.iterdir() if d.is_dir()])
     mode_str = "[DRY-RUN] " if dry_run else ""
-    logger.info(f"{mode_str}Uploading {len(dataset_dirs)} dataset(s) to {hf_repo}")
+    logger.info(f"{mode_str}Uploading {len(dataset_dirs)} dataset(s) to {hf_repo} ({hf_revision})")
 
     failed = []
     for i, dataset_dir in enumerate(dataset_dirs, start=1):
@@ -296,6 +300,7 @@ def upload_phase(output_dir: str, hf_repo: str = "HTW-KI-Werkstatt/RamanBench",
                 api.create_commit(
                     repo_id=hf_repo,
                     repo_type="dataset",
+                    revision=hf_revision,
                     operations=operations,
                     commit_message=f"Add {dataset_name} dataset",
                 )
@@ -322,6 +327,7 @@ def upload_phase(output_dir: str, hf_repo: str = "HTW-KI-Werkstatt/RamanBench",
                 api.create_commit(
                     repo_id=hf_repo,
                     repo_type="dataset",
+                    revision=hf_revision,
                     operations=operations,
                     commit_message="Update README with proper citation and mirror notice",
                 )
@@ -346,6 +352,11 @@ def main():
         "--hf-repo",
         default="HTW-KI-Werkstatt/RamanBench",
         help="Target HuggingFace dataset repo ID (default: HTW-KI-Werkstatt/RamanBench)",
+    )
+    parser.add_argument(
+        "--hf-revision",
+        default="v2",
+        help="Mirror branch to upload to (default: v2; main is benchmark v1's data)",
     )
     parser.add_argument(
         "--output-dir",
@@ -393,7 +404,7 @@ def main():
 
     if args.phase in ["upload", "all"]:
         upload_phase(args.output_dir, args.hf_repo, args.skip_existing,
-                    dry_run=args.dry_run)
+                    dry_run=args.dry_run, hf_revision=args.hf_revision)
 
     logger.info("Done!")
 
