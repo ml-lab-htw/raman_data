@@ -9,6 +9,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+---
+
+## [1.10.0] — 2026-11-29
+
+Group ids for head and neck cancer and pathogenic bacteria. They change the cross-validation folds of both datasets;
+RamanBench uses them for benchmark v2 only (benchmark v1 stays on 1.9.0).
+
 ### Added
 
 - `group_ids` for `head_neck_cancer`: the subject number in each file name (111 spectra, 58 subjects).
