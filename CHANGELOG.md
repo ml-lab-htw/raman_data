@@ -17,6 +17,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `scripts/mirror_to_huggingface.py` uploads to the mirror branch `v2` by default (`--hf-revision`).
 - `wheat_lines` is marked `is_grouped=False`: the deposit has no leaf or scan ids. Spectra of one leaf can
   still end up on both sides of a split.
 
