@@ -2,6 +2,7 @@ import glob
 from collections import Counter
 from typing import Optional, Tuple, List
 import logging
+import re
 
 import os, requests
 import pandas as pd
@@ -294,7 +295,8 @@ class ZenodoLoader(BaseLoader):
         """
         Parse and extract data from the head_neck_cancer dataset (Zenodo ID: 7044324).
 
-        Returns a tuple of (spectra, raman_shifts, targets, class_names).
+        Returns a tuple of (spectra, raman_shifts, targets, class_names, group_ids), group_ids being the
+        subject number that starts each file name (the same subject's plasma and saliva share it).
         """
         dataset_dir = os.path.join(cache_path, "7044324")
         extracted_dir = os.path.join(dataset_dir, "Raw data")
@@ -322,6 +324,7 @@ class ZenodoLoader(BaseLoader):
         spectra_list = []
         labels_list = []
         raman_shifts_list = []
+        subjects_list = []
 
         for dir_path, tissue, diagnosis in label_dirs:
             if not os.path.isdir(dir_path):
@@ -332,6 +335,10 @@ class ZenodoLoader(BaseLoader):
                 if not fname.lower().endswith(".txt"):
                     continue
                 fpath = os.path.join(dir_path, fname)
+                match = re.match(r"(\d+)_", fname)
+                if match is None:
+                    raise ValueError(f"head_neck_cancer: no subject number in file name {fpath}")
+                subject = match[1]
                 try:
                     arr = np.loadtxt(fpath, delimiter=",")
                     if arr.ndim != 2 or arr.shape[1] != 2:
@@ -339,6 +346,7 @@ class ZenodoLoader(BaseLoader):
                     raman_shifts_list.append(arr[:, 0])
                     spectra_list.append(arr[:, 1])
                     labels_list.append(label)
+                    subjects_list.append(subject)
                 except Exception as e:
                     logger.warning(f"Failed to read {fpath}: {e}")
 
@@ -348,7 +356,7 @@ class ZenodoLoader(BaseLoader):
         raman_shifts, spectra = LoaderTools.align_raman_shifts(raman_shifts_list, spectra_list)
         targets, class_names = encode_labels(pd.Series(labels_list))
 
-        return spectra, raman_shifts, targets, list(class_names)
+        return spectra, raman_shifts, targets, list(class_names), np.array(subjects_list)
 
     @staticmethod
     def __load_19653302(
@@ -992,10 +1000,13 @@ class ZenodoLoader(BaseLoader):
                 "source": "https://doi.org/10.5281/zenodo.7644521",
                 "paper": "https://doi.org/10.3389/fpls.2023.1116876",
                 "bibtex": "@article{Sen_2023, title={Differentiation of advanced generation mutant wheat lines: Conventional techniques versus Raman spectroscopy}, volume={14}, ISSN={1664-462X}, url={http://dx.doi.org/10.3389/fpls.2023.1116876}, DOI={10.3389/fpls.2023.1116876}, journal={Frontiers in Plant Science}, publisher={Frontiers Media SA}, author={Sen, Ayse and Kecoglu, Ibrahim and Ahmed, Muhammad and Parlatan, Ugur and Unlu, Mehmet Burcin}, year={2023}, month=feb}",
-                "description": "Raman spectra from the 7th generation of salt-stress-tolerant wheat mutant lines and their commercial cultivars. Features 785 nm excitation and tracks biochemical shifts in carotenoids and protein-related bands for agricultural phenotyping."
+                "description": "Raman spectra from the 7th generation of salt-stress-tolerant wheat mutant lines and their commercial cultivars. Features 785 nm excitation and tracks biochemical shifts in carotenoids and protein-related bands for agricultural phenotyping. No leaf or scan ids are deposited, so spectra from one leaf cannot be kept on one side of a split."
             },
-            # Plant-level structure: ~60 wheat lines with 53,134 spectra total (~900 per line)
-            is_grouped=True,
+            # Marked ungrouped because no group labels exist, not because spectra are independent: the paper
+            # describes scans of different leaves (4,221 spectra each), but Data.mat has no leaf or scan id
+            # and ML2_125mM (15,149 rows) does not divide into such blocks. A split over spectra can put
+            # the same leaf into training and test, so scores on this dataset may be optimistic.
+            is_grouped=False,
             # Checked: no missing (NaN) label values.
             has_missing_labels=False,
         ),
@@ -1084,7 +1095,8 @@ class ZenodoLoader(BaseLoader):
                     "Target: cancer vs. control (binary classification)."
                 ),
             },
-            # Individual-level structure: ~150 individuals with 2 biofluids each (blood plasma, saliva)
+            # Subject-level structure: 58 subjects, 53 with both biofluids (plasma, saliva) and 5 with one.
+            # group_ids = the subject number that starts every spectrum's file name.
             is_grouped=True,
             # Source preprocessing (from source paper): penalized least-squares baseline,
             # smoothing, unit normalization
